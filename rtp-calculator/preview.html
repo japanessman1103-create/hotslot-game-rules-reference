@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RTP 計算機改良版（預覽）</title>
+<style>body{margin:0;padding:24px 16px;font-family:system-ui,"Microsoft JhengHei","PingFang TC",sans-serif;color:#363636;line-height:1.7}.intro{max-width:760px;margin:0 auto 24px}.intro h1{font-size:clamp(26px,5vw,36px);line-height:1.35;margin:0 0 12px}</style>
+</head>
+<body>
+<div class="intro"><h1>老虎機 RTP 計算機：玩 500 轉平均會花多少？</h1>
+<p>RTP 96% 不代表「玩 100 元會拿回 96 元」。RTP（玩家回報率）是非常多轉之後的長期平均，短期輸贏起伏很大。</p></div>
+<div class="hs-rtp" id="hs-rtp">
+  <style>
+    /* 【改良 2：好讀】原本的字級用 rem，會被網站主題縮小；改用 px，大小就固定了。
+       #hs-rtp 代表「只影響這個計算機」，不會動到網站其他地方。 */
+    #hs-rtp{--hs-bg:#fff;--hs-ink:#1d1d1f;--hs-mute:#5b5b66;--hs-line:#e3e3e8;--hs-acc:#b4232a;--hs-good:#1f7a4d;--hs-bad:#b4232a;--hs-soft:#f6f6f8;
+      font-family:inherit;color:var(--hs-ink);background:var(--hs-bg);border:1px solid var(--hs-line);border-radius:14px;padding:20px;max-width:760px;margin:0 auto;box-sizing:border-box;line-height:1.6}
+    #hs-rtp *{box-sizing:border-box}
+    #hs-rtp h3{margin:0 0 4px;font-size:20px}
+    #hs-rtp .hs-sub{margin:0 0 16px;color:var(--hs-mute);font-size:15px}
+    #hs-rtp .hs-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px 16px}
+    #hs-rtp label{display:block;font-weight:600;font-size:15px;margin-bottom:4px}
+    #hs-rtp .hs-hint{display:block;font-weight:400;color:var(--hs-mute);font-size:14px}
+    #hs-rtp input,#hs-rtp select{width:100%;padding:10px 12px;font-size:16px;border:1px solid #c9c9d1;border-radius:10px;background:#fff;color:var(--hs-ink)}
+    #hs-rtp input:focus,#hs-rtp select:focus{outline:2px solid var(--hs-acc);outline-offset:1px}
+    #hs-rtp button{margin-top:16px;width:100%;padding:12px;font-size:17px;font-weight:700;color:#fff;background:var(--hs-acc);border:0;border-radius:10px;cursor:pointer}
+    #hs-rtp button:hover{filter:brightness(.92)}
+    #hs-rtp .hs-err{color:var(--hs-bad);font-size:14px;margin-top:8px;min-height:1em}
+    #hs-rtp .hs-out{margin-top:20px;display:none}
+    #hs-rtp .hs-cards{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+    #hs-rtp .hs-card{background:var(--hs-soft);border-radius:12px;padding:12px}
+    #hs-rtp .hs-card b{display:block;font-size:21px;margin-top:2px}
+    #hs-rtp .hs-card span{font-size:14px;color:var(--hs-mute)}
+    #hs-rtp .hs-neg{color:var(--hs-bad)} #hs-rtp .hs-pos{color:var(--hs-good)}
+    #hs-rtp h4{margin:20px 0 6px;font-size:17px}
+    #hs-rtp .hs-bars{display:flex;flex-direction:column;gap:6px}
+    #hs-rtp .hs-row{display:grid;grid-template-columns:150px 1fr 52px;align-items:center;gap:8px;font-size:14px}
+    #hs-rtp .hs-track{background:var(--hs-soft);border-radius:6px;height:16px;overflow:hidden}
+    #hs-rtp .hs-fill{height:100%;border-radius:6px}
+    #hs-rtp .hs-say{background:#fff7e6;border-left:4px solid #e0a100;padding:10px 12px;border-radius:8px;margin-top:16px;font-size:15px}
+    #hs-rtp .hs-note{color:var(--hs-mute);font-size:14px;margin-top:14px}
+    @media (max-width:600px){#hs-rtp{padding:14px}#hs-rtp .hs-grid{grid-template-columns:1fr}#hs-rtp .hs-cards{grid-template-columns:1fr 1fr}#hs-rtp .hs-row{grid-template-columns:110px 1fr 46px}}
+    #hs-rtp h3{font-size:22px}
+    #hs-rtp label{color:var(--hs-ink);font-size:16px;line-height:1.5}
+    #hs-rtp .hs-hint{font-size:14px}
+    #hs-rtp input,#hs-rtp select{height:48px;line-height:1.4;font-size:16px}
+    #hs-rtp button{display:block;min-height:48px;text-align:center;line-height:1.4}
+    #hs-rtp button:focus-visible,#hs-rtp .hs-next a:focus-visible{outline:3px solid #14214a;outline-offset:3px}
+    /* 【改良 3：下一步】結果下方的教學文連結 */
+    #hs-rtp .hs-next{margin:20px 0 0;padding-top:16px;border-top:1px solid var(--hs-line);font-size:16px}
+    #hs-rtp .hs-next a{color:#1E3A8A;font-weight:700;text-decoration:underline;text-underline-offset:4px}
+    /* 讓計算機外面的標題和前言，跟計算機對齊、不貼邊（只影響這一頁） */
+    .page-id-894 #brx-content>h1,.page-id-894 #brx-content>p{max-width:760px;margin:0 auto 16px;padding:0 16px;box-sizing:border-box}
+    .page-id-894 #brx-content>h1{padding-top:24px;line-height:1.35}
+    .page-id-894 #brx-content>.brxe-code{padding:8px 16px 40px;box-sizing:border-box}
+  </style>
+
+  <h3>老虎機 RTP／波動度模擬器</h3>
+  <p class="hs-sub">輸入下注條件，看看「長期平均會花掉多少」，以及 1,000 位玩家用同樣條件玩完後，輸贏會怎麼分布。</p>
+
+  <form class="hs-form" novalidate>
+    <div class="hs-grid">
+      <div>
+        <label for="hs-bet">每轉下注（元）<span class="hs-hint">例如 10</span></label>
+        <input id="hs-bet" type="number" inputmode="decimal" min="1" max="10000" step="1" value="10">
+      </div>
+      <div>
+        <label for="hs-spins">轉數<span class="hs-hint">1～5,000 轉</span></label>
+        <input id="hs-spins" type="number" inputmode="numeric" min="1" max="5000" step="1" value="500">
+      </div>
+      <div>
+        <label for="hs-rtpv">RTP（%）<span class="hs-hint">遊戲說明頁標示的回報率，常見 94～97</span></label>
+        <input id="hs-rtpv" type="number" inputmode="decimal" min="80" max="99.5" step="0.1" value="96">
+      </div>
+      <div>
+        <label for="hs-vol">波動度<span class="hs-hint">高波動＝很少中、一中比較大</span></label>
+        <select id="hs-vol">
+          <option value="low">低波動</option>
+          <option value="mid" selected>中波動</option>
+          <option value="high">高波動</option>
+        </select>
+      </div>
+      <div>
+        <label for="hs-budget">預算（元）<span class="hs-hint">輸到不夠下一轉就停；留空＝不設上限</span></label>
+        <input id="hs-budget" type="number" inputmode="decimal" min="0" step="1" value="3000">
+      </div>
+      <div>
+        <label for="hs-sec">每轉約幾秒<span class="hs-hint">用來估算花掉的時間</span></label>
+        <input id="hs-sec" type="number" inputmode="decimal" min="1" max="60" step="1" value="3">
+      </div>
+    </div>
+    <button type="submit">開始模擬</button>
+    <div class="hs-err" role="alert"></div>
+  </form>
+
+  <div class="hs-out" aria-live="polite">
+    <div class="hs-cards">
+      <div class="hs-card"><span>平均實際下注</span><b class="o-total">–</b></div>
+      <div class="hs-card"><span>長期平均會花掉</span><b class="o-exp hs-neg">–</b></div>
+      <div class="hs-card"><span>平均花費時間</span><b class="o-time">–</b></div>
+      <div class="hs-card"><span>結束時「有賺」的人</span><b class="o-win">–</b></div>
+      <div class="hs-card"><span>排在正中間的玩家（中位數）</span><b class="o-med">–</b></div>
+      <div class="hs-card"><span>預算用完提早停的人</span><b class="o-bust">–</b></div>
+    </div>
+
+    <h4>1,000 位玩家的結果分布</h4>
+    <p class="hs-sub">百分比以「轉完全部次數的下注總額」<span class="o-plan"></span>為基準。</p>
+    <div class="hs-bars"></div>
+
+    <div class="hs-say"></div>
+    <p class="hs-next">想知道 RTP 和波動度怎麼一起看？<br><a href="https://myhotslot.com.tw/slot-rtp-volatility/">閱讀 RTP、波動度與最高倍數教學</a></p>
+    <p class="hs-note">說明：本工具用「示意賠付模型」模擬，只為了解 RTP 與波動度的概念，不代表任何特定遊戲的實際數據，也無法預測下一轉結果。每一轉都是獨立的，沒有「吃分期／吐分期」。在台灣參與線上賭博屬違法行為；若覺得自己難以控制，可撥衛福部 1925 安心專線（24 小時免付費）。</p>
+  </div>
+
+  <script>
+  (function(){
+    var root=document.getElementById('hs-rtp'); if(!root||root.dataset.ready) return; root.dataset.ready='1';
+    // 示意賠付表：[倍數, 機率]。程式會依 RTP 等比例調整中獎機率，讓理論回報率 = 使用者輸入的 RTP。
+    var MODELS={
+      low:[[0.5,0.12],[1,0.08],[2,0.06],[5,0.03],[20,0.009],[100,0.001]],
+      mid:[[0.5,0.08],[1,0.08],[2,0.07],[5,0.04],[20,0.012],[100,0.002],[500,0.0002]],
+      high:[[1,0.05],[2,0.05],[5,0.03],[20,0.01],[100,0.002],[500,0.0004],[2000,0.00005]]
+    };
+    var PLAYERS=1000;
+    function q(s){return root.querySelector(s);}
+    function money(n){var s=Math.round(Math.abs(n)).toLocaleString('zh-TW');return (n<0?'-':'')+s+' 元';}
+    function signed(n){return (n>0?'+':'')+money(n);}
+    function pct(n){return (n*100).toFixed(1)+'%';}
+    function dur(sec){var m=Math.round(sec/60);if(m<1)return '不到 1 分鐘';if(m<60)return m+' 分鐘';var h=Math.floor(m/60);return h+' 小時 '+(m%60)+' 分';}
+    function buildTable(vol,rtp){
+      var t=MODELS[vol],ev=0,i;for(i=0;i<t.length;i++)ev+=t[i][0]*t[i][1];
+      var k=rtp/ev,cum=0,out=[];
+      for(i=0;i<t.length;i++){cum+=t[i][1]*k;out.push([cum,t[i][0]]);}
+      return out; // 剩下的機率 = 這轉沒中
+    }
+    function spin(tab){var r=Math.random();for(var i=0;i<tab.length;i++){if(r<tab[i][0])return tab[i][1];}return 0;}
+
+    q('.hs-form').addEventListener('submit',function(e){
+      e.preventDefault();
+      var err=q('.hs-err');err.textContent='';
+      q('.hs-out').style.display='none'; // 先藏起舊結果，避免輸入錯誤時還看到上一次的數字
+      var bet=parseFloat(q('#hs-bet').value),spins=parseInt(q('#hs-spins').value,10),rtp=parseFloat(q('#hs-rtpv').value)/100,
+          vol=q('#hs-vol').value,bRaw=q('#hs-budget').value.trim(),budget=bRaw===''?Infinity:parseFloat(bRaw),sec=parseFloat(q('#hs-sec').value);
+      if(!(bet>=1&&bet<=10000)){err.textContent='每轉下注請填 1～10,000 元。';return;}
+      if(!(spins>=1&&spins<=5000)){err.textContent='轉數請填 1～5,000。';return;}
+      if(!(rtp>=0.8&&rtp<=0.995)){err.textContent='RTP 請填 80～99.5。';return;}
+      if(budget!==Infinity&&!(budget>=bet)){err.textContent='預算至少要夠下注一轉（或留空）。';return;}
+
+      if(!(sec>=1&&sec<=60)){err.textContent='每轉秒數請填 1～60。';return;}
+
+      var tab=buildTable(vol,rtp),results=[],busted=0,played=0,p,s,bal,net,wag;
+      for(p=0;p<PLAYERS;p++){
+        net=0;bal=budget;
+        for(s=0;s<spins;s++){
+          if(bal<bet){busted++;break;}
+          played++; // 【改良 1：算對】記下「真的轉了」幾次
+          var win=spin(tab)*bet; net+=win-bet; bal+=win-bet;
+        }
+        results.push(net);
+      }
+      results.sort(function(a,b){return a-b;});
+      var total=bet*spins,winners=0; // total：轉完全部次數的下注總額
+      // 【改良 1：算對】有人會因預算用完而提早停，所以用「平均實際轉數」計算，不假設每個人都轉完。
+      var avgSpins=played/PLAYERS,avgWager=avgSpins*bet,expLoss=avgWager*(1-rtp);
+      for(p=0;p<PLAYERS;p++)if(results[p]>0)winners++;
+      var med=results[Math.floor(PLAYERS/2)];
+
+      q('.o-total').textContent=money(avgWager);
+      q('.o-plan').textContent='（'+money(total)+'）';
+      q('.o-exp').textContent=money(-expLoss);
+      q('.o-time').textContent=dur(avgSpins*sec);
+      q('.o-win').textContent=pct(winners/PLAYERS);
+      var m=q('.o-med');m.textContent=signed(med);m.className='o-med '+(med<0?'hs-neg':'hs-pos');
+      q('.o-bust').textContent=budget===Infinity?'未設預算':pct(busted/PLAYERS);
+
+      // 分組：以「下注總額」的比例分段
+      var groups=[
+        {t:'輸掉 75% 以上',f:function(x){return x<=-0.75*total;},c:'#8f1b21'},
+        {t:'輸 50～75%',f:function(x){return x>-0.75*total&&x<=-0.5*total;},c:'#b4232a'},
+        {t:'輸 25～50%',f:function(x){return x>-0.5*total&&x<=-0.25*total;},c:'#d9534f'},
+        {t:'輸 0～25%',f:function(x){return x>-0.25*total&&x<=0;},c:'#e8908c'},
+        {t:'賺 0～25%',f:function(x){return x>0&&x<=0.25*total;},c:'#7cc4a0'},
+        {t:'賺 25～100%',f:function(x){return x>0.25*total&&x<=total;},c:'#2e9e68'},
+        {t:'賺超過下注總額',f:function(x){return x>total;},c:'#1f7a4d'}
+      ];
+      var html='',max=0,counts=groups.map(function(g){var c=0;for(var i=0;i<PLAYERS;i++)if(g.f(results[i]))c++;if(c>max)max=c;return c;});
+      groups.forEach(function(g,i){var w=max?counts[i]/max*100:0;
+        html+='<div class="hs-row"><span>'+g.t+'</span><div class="hs-track"><div class="hs-fill" style="width:'+w.toFixed(1)+'%;background:'+g.c+'"></div></div><span>'+pct(counts[i]/PLAYERS)+'</span></div>';});
+      q('.hs-bars').innerHTML=html;
+
+      var say=(busted?'原本計畫轉 '+spins.toLocaleString('zh-TW')+' 次，但有 '+pct(busted/PLAYERS)+' 的人預算用完、提早停下，平均實際轉了 '+Math.round(avgSpins).toLocaleString('zh-TW')+' 次。':'')
+        +'平均每人實際下注 '+money(avgWager)+'，RTP '+(rtp*100).toFixed(1)+'% 代表長期平均每下注 100 元會拿回約 '+(rtp*100).toFixed(1)+' 元，所以平均會花掉約 '+money(expLoss)+'。'
+        +'但 RTP 是「非常多轉之後」的平均，這次模擬中有 '+pct(winners/PLAYERS)+' 的人結束時是賺的、其餘是賠的或打平；'
+        +(med<-expLoss?'排在正中間的玩家（中位數）結果是 '+signed(med)+'，比平均還差，因為平均值被少數大贏的人拉高了。':'')
+        +(vol==='high'?'高波動遊戲多數人會輸、少數人大贏，所以「有人說中大獎」不代表你也會。':vol==='low'?'低波動遊戲起伏較小，但轉越多、結果越接近平均損失。':'中波動介於兩者之間。')
+        +'把預算當成娛樂花費，花完就停。';
+      q('.hs-say').textContent=say;
+      q('.hs-out').style.display='block';
+    });
+  })();
+  </script>
+</div>
+</body>
+</html>
